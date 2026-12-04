@@ -17,6 +17,9 @@ import com.flowpilot.backend.repository.RequestSpecification;
 import java.util.List;
 import org.springframework.transaction.annotation.Transactional;
 import com.flowpilot.backend.repository.AssignmentRepository;
+import com.flowpilot.backend.security.CustomUserDetails;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 @Service
 public class RequestService {
 
@@ -65,6 +68,19 @@ public class RequestService {
     // Get all
     public List<RequestResponseDto> getAllRequests() {
 
+        CustomUserDetails currentUser = getCurrentUser();
+
+        if (currentUser.getUser().getRole() == UserRole.AGENT) {
+
+            Long userId = currentUser.getUserId();
+
+            return assignmentRepository.findByUserIdAndActiveTrue(userId)
+                    .stream()
+                    .map(assignment -> findRequest(assignment.getRequestId()))
+                    .map(this::toResponseDto)
+                    .toList();
+        }
+
         return requestRepository.findAll()
                 .stream()
                 .map(this::toResponseDto)
@@ -73,6 +89,8 @@ public class RequestService {
 
     // Get by ID
     public RequestResponseDto getRequestById(Long id) {
+
+        checkAgentAccess(id);
 
         Request request = findRequest(id);
 
@@ -84,6 +102,7 @@ public class RequestService {
     public RequestResponseDto updateRequest(
             Long id,
             RequestUpdateDto dto) {
+        checkAgentAccess(id);
 
         Request request = findRequest(id);
 
@@ -215,6 +234,7 @@ public class RequestService {
         );
     }
 
+
     public Page<RequestResponseDto> searchRequests(
             String keyword,
             RequestStatus status,
@@ -224,7 +244,6 @@ public class RequestService {
             String sortBy,
             String direction) {
 
-        // Validate pagination
         if (page < 0) {
             throw new IllegalArgumentException(
                     "Page index cannot be negative"
@@ -237,7 +256,6 @@ public class RequestService {
             );
         }
 
-        // Allow only known fields for sorting
         List<String> allowedFields = List.of(
                 "id", "title", "status",
                 "priority", "createdAt", "updatedAt"
@@ -258,14 +276,59 @@ public class RequestService {
                 Sort.by(sortDirection, sortBy)
         );
 
+        CustomUserDetails currentUser = getCurrentUser();
+
+        Long assignedUserId = null;
+
+        if (currentUser.getUser().getRole() == UserRole.AGENT) {
+            assignedUserId = currentUser.getUserId();
+        }
+
         return requestRepository.findAll(
                 RequestSpecification.filterRequests(
                         keyword,
                         status,
-                        priority
+                        priority,
+                        assignedUserId
                 ),
                 pageable
         ).map(this::toResponseDto);
+    }
+
+    private CustomUserDetails getCurrentUser() {
+
+        Authentication authentication =
+                SecurityContextHolder.getContext().getAuthentication();
+
+        if (authentication == null
+                || !(authentication.getPrincipal() instanceof CustomUserDetails)) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "User not authenticated"
+            );
+        }
+
+        return (CustomUserDetails) authentication.getPrincipal();
+    }
+    private void checkAgentAccess(Long requestId) {
+
+        CustomUserDetails currentUser = getCurrentUser();
+
+        if (currentUser.getUser().getRole() == UserRole.AGENT) {
+
+            boolean isAssigned = assignmentRepository
+                    .findByRequestIdAndActiveTrue(requestId)
+                    .map(assignment ->
+                            assignment.getUserId().equals(currentUser.getUserId()))
+                    .orElse(false);
+
+            if (!isAssigned) {
+                throw new ResponseStatusException(
+                        HttpStatus.FORBIDDEN,
+                        "You are not assigned to this request"
+                );
+            }
+        }
     }
 
 }

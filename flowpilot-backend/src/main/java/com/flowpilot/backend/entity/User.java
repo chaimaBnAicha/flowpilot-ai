@@ -34,6 +34,8 @@ public class User {
     private boolean active = true;
 
     private LocalDateTime createdAt;
+    @Column(nullable = true, length = 255)
+    private String password;
 
     @PrePersist
     protected void onCreate() {
@@ -86,5 +88,12 @@ public class User {
 
     public LocalDateTime getCreatedAt() {
         return createdAt;
+    }
+    public String getPassword() {
+        return password;
+    }
+
+    public void setPassword(String password) {
+        this.password = password;
     }
 }

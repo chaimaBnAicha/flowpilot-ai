@@ -13,6 +13,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.flowpilot.backend.entity.Assignment;
+import com.flowpilot.backend.entity.NotificationType;
+import com.flowpilot.backend.repository.AssignmentRepository;
+import java.util.Optional;
+
 import java.util.List;
 
 @Service
@@ -20,15 +25,19 @@ public class RequestCommentService {
 
     private final RequestCommentRepository commentRepository;
     private final RequestRepository requestRepository;
-
+    private final AssignmentRepository assignmentRepository;
+    private final NotificationService notificationService;
     public RequestCommentService(
             RequestCommentRepository commentRepository,
-            RequestRepository requestRepository) {
+            RequestRepository requestRepository,
+            AssignmentRepository assignmentRepository,
+            NotificationService notificationService) {
 
         this.commentRepository = commentRepository;
         this.requestRepository = requestRepository;
+        this.assignmentRepository = assignmentRepository;
+        this.notificationService = notificationService;
     }
-
     @Transactional
     public CommentResponseDto addComment(
             Long requestId,
@@ -46,9 +55,28 @@ public class RequestCommentService {
         comment.setAuthorName(dto.authorName());
         comment.setRequest(request);
 
-        return toDto(commentRepository.save(comment));
-    }
+        RequestComment savedComment = commentRepository.save(comment);
 
+        // Find the active assigned user
+        Optional<Assignment> assignment =
+                assignmentRepository.findByRequestIdAndActiveTrue(requestId);
+
+        // Notify the assigned user
+        assignment.ifPresent(activeAssignment ->
+                notificationService.createNotification(
+                        activeAssignment.getUserId(),
+                        requestId,
+                        "Nouveau commentaire",
+                        "Un nouveau commentaire a été ajouté par "
+                                + dto.authorName()
+                                + " sur la demande : "
+                                + request.getTitle(),
+                        NotificationType.NEW_COMMENT
+                )
+        );
+
+        return toDto(savedComment);
+    }
     @Transactional(readOnly = true)
     public List<CommentResponseDto> getComments(Long requestId) {
 

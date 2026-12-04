@@ -12,10 +12,10 @@ import com.flowpilot.backend.entity.RequestPriority;
 import org.springframework.data.domain.Page;
 import org.springframework.web.bind.annotation.RequestParam;
 import java.util.List;
-
+import org.springframework.security.access.prepost.PreAuthorize;
 @RestController
 @RequestMapping("/api/requests")
-@CrossOrigin(origins = "http://localhost:5174")
+@CrossOrigin(origins = "http://localhost:5173")
 public class RequestController {
 
     private final RequestService requestService;
@@ -96,6 +96,7 @@ public class RequestController {
     }
 
     // DELETE
+    @PreAuthorize("hasRole('ADMIN')")
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteRequest(
             @PathVariable Long id) {

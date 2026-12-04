@@ -1,0 +1,4 @@
+flowpilot-backend/uploads/
+.env
+.env.*
+!.env.example
